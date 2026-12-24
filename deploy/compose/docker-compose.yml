@@ -1,0 +1,161 @@
+# Project Phoenix local environment (D-019, D-030).
+# Profiles:
+#   (none)  infrastructure only: postgres, kafka, seaweedfs, greenmail, lgtm   ~3-4 GB RAM
+#   app     + ingestion-gateway, core-api, core-workers built from this repo
+#   ai      + ollama (local model; give Docker more RAM, GPU optional)
+# ERPNext runs from frappe_docker in its own stack from week 2 (see docs/dev-setup.md).
+name: phoenix
+
+x-otel-env: &otel-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+  OTEL_EXPORTER_OTLP_PROTOCOL: http/protobuf
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-phoenix}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-phoenix-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-phoenix}
+    ports: ["${POSTGRES_PORT:-5432}:5432"]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ../postgres/init.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+
+  kafka:
+    image: apache/kafka:4.3.2
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: CONTROLLER://:9093,INTERNAL://:19092,EXTERNAL://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms384m -Xmx512m"
+    ports: ["${KAFKA_PORT:-9092}:9092"]
+    volumes:
+      - kafkadata:/var/lib/kafka/data
+      - ./create-topics.sh:/opt/phoenix/create-topics.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 15
+    mem_limit: 1g
+
+  seaweedfs:
+    # S3-compatible object storage for raw invoice files (MinIO stopped publishing community images).
+    image: chrislusf/seaweedfs:4.59
+    command: >
+      server -dir=/data -s3 -s3.port=8333 -s3.config=/etc/seaweedfs/s3.json
+      -master.volumeSizeLimitMB=128 -volume.max=0
+    ports: ["${S3_PORT:-8333}:8333"]
+    volumes:
+      - s3data:/data
+      - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+    mem_limit: 512m
+
+  greenmail:
+    # Test mail server: the customer's AP inbox (IMAP 3143) and outgoing mail (SMTP 3025).
+    image: greenmail/standalone:2.1.18
+    environment:
+      GREENMAIL_OPTS: >-
+        -Dgreenmail.setup.test.all -Dgreenmail.hostname=0.0.0.0
+        -Dgreenmail.users=${AP_MAIL_USER:-ap}:${AP_MAIL_PASSWORD:-ap-dev}@phoenix.local,vendor:vendor-dev@vendor.local
+        -Dgreenmail.verbose
+      JAVA_OPTS: "-Djava.net.preferIPv4Stack=true -Xmx192m"
+    ports:
+      - "3025:3025"   # SMTP
+      - "3143:3143"   # IMAP
+      - "8025:8080"   # GreenMail REST API
+    mem_limit: 384m
+
+  lgtm:
+    # OpenTelemetry collector + Loki + Grafana + Tempo + Mimir in one image (dev only).
+    image: grafana/otel-lgtm:0.44.0
+    ports:
+      - "3000:3000"   # Grafana (admin/admin)
+      - "4317:4317"   # OTLP gRPC
+      - "4318:4318"   # OTLP HTTP
+    volumes:
+      - lgtmdata:/data
+    mem_limit: 1536m
+
+  # ---------- profile: ai ----------
+  ollama:
+    image: ollama/ollama:0.40.25
+    profiles: ["ai"]
+    ports: ["11434:11434"]
+    volumes:
+      - ollama:/root/.ollama
+    # NVIDIA GPU (Windows/WSL2 or Linux with the NVIDIA container toolkit): uncomment.
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{ driver: nvidia, count: all, capabilities: [gpu] }]
+
+  # ---------- profile: app ----------
+  ingestion-gateway:
+    profiles: ["app"]
+    build: { context: ../../services/ingestion-gateway }
+    environment:
+      <<: *otel-env
+      HTTP_ADDR: ":8081"
+      KAFKA_BROKERS: kafka:19092
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_BUCKET: ${S3_BUCKET:-phoenix-raw}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-phoenix}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-phoenix-dev-secret}
+      IMAP_ADDR: greenmail:3143
+      IMAP_USER: ${AP_MAIL_USER:-ap}
+      IMAP_PASSWORD: ${AP_MAIL_PASSWORD:-ap-dev}
+      OTEL_SERVICE_NAME: ingestion-gateway
+    ports: ["8081:8081"]
+    depends_on:
+      kafka: { condition: service_healthy }
+
+  core-api:
+    profiles: ["app"]
+    build: { context: ../.., dockerfile: services/core/Dockerfile }
+    command: ["uvicorn", "phoenix_core.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      <<: *otel-env
+      DATABASE_URL: postgresql://${POSTGRES_USER:-phoenix}:${POSTGRES_PASSWORD:-phoenix-dev}@postgres:5432/${POSTGRES_DB:-phoenix}
+      KAFKA_BROKERS: kafka:19092
+      OTEL_SERVICE_NAME: core-api
+    ports: ["8000:8000"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  core-workers:
+    profiles: ["app"]
+    build: { context: ../.., dockerfile: services/core/Dockerfile }
+    command: ["python", "-m", "phoenix_core.workers"]
+    environment:
+      <<: *otel-env
+      DATABASE_URL: postgresql://${POSTGRES_USER:-phoenix}:${POSTGRES_PASSWORD:-phoenix-dev}@postgres:5432/${POSTGRES_DB:-phoenix}
+      KAFKA_BROKERS: kafka:19092
+      OTEL_SERVICE_NAME: core-workers
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  kafkadata:
+  s3data:
+  lgtmdata:
+  ollama:

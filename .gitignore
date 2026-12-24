@@ -1,0 +1,23 @@
+.env
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+dist/
+build/
+*.egg-info/
+node_modules/
+.next/
+coverage/
+.DS_Store
+.idea/
+.vscode/
+*.log
+# data you download (DocILE, FATURA, BPI 2019): check licences before committing anything
+data/raw/
+# terraform
+.terraform/
+*.tfstate
+*.tfstate.*

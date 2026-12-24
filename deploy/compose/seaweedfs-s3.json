@@ -1,0 +1,9 @@
+{
+  "identities": [
+    {
+      "name": "phoenix-dev",
+      "credentials": [{ "accessKey": "phoenix", "secretKey": "phoenix-dev-secret" }],
+      "actions": ["Admin", "Read", "Write", "List", "Tagging"]
+    }
+  ]
+}
