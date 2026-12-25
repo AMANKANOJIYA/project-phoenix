@@ -1,0 +1,4 @@
+# Check these out with LF on every machine. Windows with core.autocrlf=true would
+# otherwise give CRLF, which breaks shell scripts and makes gofmt (make lint) fail.
+*.sh text eol=lf
+*.go text eol=lf
