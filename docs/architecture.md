@@ -112,7 +112,7 @@ Each module owns one Postgres schema and talks to others only through its public
 | Module | Schema | Key tables (week it lands) | Notes |
 |---|---|---|---|
 | intake | `intake` | `submission` (W1) | One row per received copy; `source`, `message_id`, `file_sha256`, `object_key` |
-| invoices | `invoices` | `invoice`, `invoice_line` (W1) | `UNIQUE (entity_id, supplier_gstin, invoice_no_norm, fiscal_year)` (D-012); `submission.invoice_id` links copies (D-014) |
+| invoices | `invoices` | `invoice`, `invoice_line` (W1) | `UNIQUE (entity_id, supplier_gstin, document_type, invoice_no_norm, fiscal_year)` (D-012); `submission.invoice_id` links copies (D-014) |
 | validation | `validation` | `check_result` (W2) | GSTIN checksum offline; portal lookup via simulator adapter |
 | erp_read | `erp_read` | `purchase_order`, `po_line`, `grn`, `grn_line`, `sync_cursor` (W2) | Written only by events from erp-connector |
 | matching | `matching` | `match_result`, `variance` (W2) | Tolerance rules; price and quantity variance |
@@ -137,7 +137,7 @@ Key = `submission_id` until an invoice exists, then `invoice_id`. All payloads c
 | `agent.job.requested` / `agent.report.completed` | core (outbox) / agent-workers | agent-workers / core-workers |
 | `case.opened`, `case.resolved` | core (outbox) | knowledge-indexer, notifications (W6) |
 | `payment.instruction.*` | core (outbox) | notifications, reconciliation |
-| `*.dlq` | any consumer | operator dashboard |
+| `<topic>.dlq` | the consumer of `<topic>`, after N failed attempts (D-013) | operator dashboard |
 
 ## Failure handling
 
