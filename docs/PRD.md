@@ -61,7 +61,7 @@ Example: PO for 1,000 units at ₹380; GRN shows 950 received; invoice bills 1,0
 
 | Guarantee | Mechanism | Where |
 |---|---|---|
-| An invoice is recorded once | Unique constraint (supplier GSTIN, normalised invoice no., FY) | Postgres, core |
+| An invoice is recorded once | Unique constraint (supplier GSTIN, document type, normalised number, FY) | Postgres, core |
 | An invoice is paid at most once | One live payment instruction per invoice + bank idempotency key + daily reconciliation | core payment-run |
 | No event is lost between DB write and broker | Transactional outbox + relay | core |
 | Nothing leaves the company on unverified data | "ERP not verified" state blocks vendor contact | core cases |
@@ -87,6 +87,7 @@ Eval sets: **coverage set** 300 (50 per exception type × 4 + 100 clean); **real
 ## 7. Non-functional requirements
 
 - **NFR-01 Scalability:** invoice volume, number of entities/GSTINs, concurrent clerks. Each core module has hard boundaries so it can become a service when metrics show a need.
+- **NFR-02 Volume:** about 1,000 invoices/month (assumption, source still owed); design for 10×.
 - **Resilience:** an LLM outage degrades, never stops, the system (D-023). Every external call has a timeout, retry with jitter and a circuit breaker.
 - **Observability:** one trace per invoice across Go and Python (W3C trace context in Kafka headers); correlation id = submission id; RED metrics per service; backlog-age alert.
 - **Security:** least-privilege credentials per MCP server; untrusted vendor text handled as data; audit log of every state change.
@@ -94,4 +95,4 @@ Eval sets: **coverage set** 300 (50 per exception type × 4 + 100 clean); **real
 
 ## 8. Open questions
 
-See [research-todo.md](research-todo.md) (monthly volume, approval thresholds, MSME "day of acceptance", IMS pending limit, credit-note number series) and D-020 in the [decision register](decision-register.md).
+See [research-todo.md](research-todo.md) (a source for the monthly volume, real approval thresholds, sources for the D-034 deadlines) and D-020 in the [decision register](decision-register.md).

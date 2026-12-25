@@ -27,7 +27,7 @@ Tier: **C** = core, hand-written by Aman · **A** = assisted, Aman writes with C
 | # | Task | Tier | Est. | Done when |
 |---|---|---|---|---|
 | W1-01 | Run the local stack: `make setup up topics`, confirm every container healthy, note RAM use in `docs/dev-setup.md` | S | 1h | All infra healthy on your machine; memory figure recorded |
-| W1-02 | Confirm or overturn the 24 Dec defaults (D-010, D-013, D-018, D-019, D-025, D-029…D-032); edit the register | — | 1h | No entry left at "Default" |
+| W1-02 | Confirm or overturn the 24 Dec defaults (D-010, D-018, D-019, D-025, D-030…D-032); edit the register | — | 1h | No entry left at "Default" |
 | W1-03 | Core schema migration with Alembic: `intake.submission`, `invoices.invoice`, `invoices.invoice_line`, `outbox.event`, all with `entity_id` | C | 3h | `make migrate` creates them; D-012 unique constraint present |
 | W1-04 | Invoice-number normaliser (conservative hard key + aggressive fuzzy key) with table-driven tests from the discovery examples (`INV-001/24-25`, `AMC-1-23` vs `AMC-12-3`) | C | 2h | Tests pass; collision case documented |
 | W1-05 | Insert-or-link: concurrent insert of the same invoice → one invoice, two linked submissions; content mismatch → held | C | 3h | Concurrency test (two connections, same key) passes: FT-03 v0 |
@@ -41,4 +41,4 @@ Tier: **C** = core, hand-written by Aman · **A** = assisted, Aman writes with C
 
 Total ≈ 25h. If the week runs short, cut W1-08 (IMAP) to week 2 before anything else; W1-03 to W1-06 are the point of the week.
 
-**Before you start W1-03**, research item 5 in [research-todo.md](research-todo.md) (credit-note number series) takes 30 minutes and may add a document-type column to the unique key.
+**Before you start W1-03**, note that the unique key now includes the document type (D-012, amended 25 Dec): see [ADR-0003](adr/0003-duplicate-guarantee-in-the-database.md).
