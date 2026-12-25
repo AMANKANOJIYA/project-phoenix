@@ -43,7 +43,9 @@ Container limits in the compose file: Postgres 512 MB, Kafka 1 GB, SeaweedFS 512
 
 | Machine | Profile | RAM used | Date |
 |---|---|---|---|
-| | base | | |
+| Windows + WSL2, Ryzen 9 8940HX, 16 GB RAM | base | 1.34 GB (WSL VM limit 7.19 GB) | 2026-12-25 |
+
+The WSL VM gets about half of physical RAM by default. Before enabling the `erpnext` or `ai` profiles, raise it in `%UserProfile%\.wslconfig` (`[wsl2]` → `memory=11GB`), then run `wsl --shutdown`.
 
 Run the services you are working on with `make run-*` on the host, and the rest in containers.
 
