@@ -13,7 +13,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Decides which jobs below need to run. Not a workflow-level `paths:` filter: that
+  # would skip the whole workflow, and the required check would then wait forever.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists a PR's files through the API
+    outputs:
+      go: ${{ steps.filter.outputs.go }}
+      python: ${{ steps.filter.outputs.python }}
+      compose: ${{ steps.filter.outputs.compose }}
+    steps:
+      - uses: actions/checkout@v4 # needed on push, where the filter compares commits with git
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          # On a push to main, compare with the commit before the push.
+          base: ${{ github.ref }}
+          filters: |
+            go:
+              - 'services/ingestion-gateway/**'
+              - '.github/workflows/**'
+            python:
+              - 'services/**/*.py'
+              - '**/pyproject.toml'
+              - 'uv.lock'
+            compose:
+              - 'deploy/compose/**'
+
   go:
+    needs: changes
+    if: needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -28,6 +59,8 @@ jobs:
       - run: go test -race ./...
 
   python:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +71,30 @@ jobs:
       - run: uv run pytest -q
 
   compose:
+    needs: changes
+    if: needs.changes.outputs.compose == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: cp .env.example .env && docker compose --env-file .env -f deploy/compose/docker-compose.yml config -q
+
+  # The single required check on main (D-033). Add every new job to `needs`.
+  ci-ok:
+    needs: [changes, go, python, compose]
+    if: always() # without this it would be skipped when a job fails, and a skipped check counts as passing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed or was skipped
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "changes: $CHANGES; all: $RESULTS"
+          # If path detection itself broke, the other jobs were skipped without a reason.
+          [ "$CHANGES" = "success" ] || exit 1
+          for result in $RESULTS; do
+            case "$result" in
+              success | skipped) ;;
+              *) exit 1 ;;
+            esac
+          done
