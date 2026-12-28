@@ -15,7 +15,10 @@ from sqlalchemy import Connection, Engine, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 
 CORE_DIR = Path(__file__).resolve().parents[1]
-TABLES = "invoices.invoice, invoices.invoice_line, intake.submission, outbox.event"
+TABLES = (
+    "invoices.invoice, invoices.invoice_line, intake.submission, "
+    "outbox.event, outbox.processed_event"
+)
 
 
 class _TestSettings(BaseSettings):
