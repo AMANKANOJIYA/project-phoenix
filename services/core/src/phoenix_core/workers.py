@@ -1,13 +1,17 @@
 """core-workers: same codebase as core-api, different entrypoint (D-022).
 
-Will run: the outbox relay (W1-06), event consumers (W1-09), case timers (W2),
-payment runs (W4). Until then it starts, logs, and waits for a stop signal.
+Runs the outbox relay (W1-06). Later: event consumers (W1-09), case timers (W2), payment
+runs (W4)
 """
 
 import logging
 import signal
 import threading
 
+from confluent_kafka import Producer
+from sqlalchemy import create_engine
+
+from phoenix_core.modules.outbox.relay import run_relay
 from phoenix_core.settings import get_settings
 from phoenix_core.telemetry import setup_tracing
 
@@ -20,11 +24,21 @@ def main() -> None:
     stop = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: stop.set())
     signal.signal(signal.SIGINT, lambda *_: stop.set())
-    log.info(
-        "core-workers started (kafka=%s); no consumers registered yet", get_settings().kafka_brokers
+    settings = get_settings()
+    engine = create_engine(
+        settings.database_url.replace("postgresql://", "postgresql+psycopg://", 1)
     )
-    stop.wait()
+    producer = Producer(
+        {
+            "bootstrap.servers": settings.kafka_brokers,
+            "enable.idempotence": True,
+            "message.timeout.ms": 9000,
+        }
+    )
+    log.info("core-workers started (kafka=%s); outbox relay running", settings.kafka_brokers)
+    run_relay(engine, producer, stop)
     log.info("core-workers stopped")
+    engine.dispose()
 
 
 if __name__ == "__main__":
