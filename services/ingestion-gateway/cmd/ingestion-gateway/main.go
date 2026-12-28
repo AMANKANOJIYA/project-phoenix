@@ -29,7 +29,10 @@ type config struct {
 	KafkaBrokers string
 	S3Endpoint   string
 	S3Bucket     string
+	S3AccessKey  string
+	S3SecretKey  string
 	IMAPAddr     string
+	EntityID     string
 }
 
 func loadConfig() config {
@@ -38,7 +41,10 @@ func loadConfig() config {
 		KafkaBrokers: env("KAFKA_BROKERS", "localhost:9092"),
 		S3Endpoint:   env("S3_ENDPOINT", "http://localhost:8333"),
 		S3Bucket:     env("S3_BUCKET", "phoenix-raw"),
+		S3AccessKey:  env("S3_ACCESS_KEY", "phoenix"),
+		S3SecretKey:  env("S3_SECRET_KEY", "phoenix-dev-secret"),
 		IMAPAddr:     env("IMAP_ADDR", "localhost:3143"),
+		EntityID:     env("ENTITY_ID", "ENT-1"),
 	}
 }
 
@@ -49,15 +55,13 @@ func env(key, fallback string) string {
 	return fallback
 }
 
-func newMux() *http.ServeMux {
+func newMux(g *gateway) *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "ingestion-gateway"})
 	})
 	// W1-07: POST /v1/einvoices -> store raw JSON (key = sha256) -> publish submission.received.
-	mux.HandleFunc("POST /v1/einvoices", func(w http.ResponseWriter, _ *http.Request) {
-		writeJSON(w, http.StatusNotImplemented, map[string]string{"error": "not implemented yet (W1-07)"})
-	})
+	mux.HandleFunc("POST /v1/einvoices", g.handleEInvoice)
 	return mux
 }
 
@@ -70,10 +74,21 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg := loadConfig()
+	store, err := newRawStore(cfg)
+	if err != nil {
+		log.Error("object storage setup failed", "err", err)
+		os.Exit(1)
+	}
+	pub, err := newPublisher(cfg)
+	if err != nil {
+		log.Error("kafka setup failed", "err", err)
+		os.Exit(1)
+	}
+	defer pub.client.Close()
 
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           newMux(),
+		Handler:           newMux(&gateway{store: store, publisher: pub, entityID: cfg.EntityID}),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
