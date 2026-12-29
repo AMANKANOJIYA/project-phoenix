@@ -12,6 +12,7 @@ import (
 
 type fileStore interface {
 	saveEInvoice(ctx context.Context, hash string, raw []byte) (string, error)
+	savePDF(ctx context.Context, hash string, raw []byte) (string, error)
 }
 
 type eventPublisher interface {

@@ -24,6 +24,15 @@ func (s *fakeStore) saveEInvoice(_ context.Context, hash string, raw []byte) (st
 	return key, nil
 }
 
+func (s *fakeStore) savePDF(_ context.Context, hash string, raw []byte) (string, error) {
+	if s.err != nil {
+		return "", s.err
+	}
+	key := "emails/" + hash + ".pdf"
+	s.files[key] = string(raw)
+	return key, nil
+}
+
 // fakePublisher remembers the events it was given.
 type fakePublisher struct {
 	events []submissionReceived

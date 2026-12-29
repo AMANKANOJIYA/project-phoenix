@@ -32,6 +32,8 @@ type config struct {
 	S3AccessKey  string
 	S3SecretKey  string
 	IMAPAddr     string
+	IMAPUser     string
+	IMAPPassword string
 	EntityID     string
 }
 
@@ -45,6 +47,8 @@ func loadConfig() config {
 		S3SecretKey:  env("S3_SECRET_KEY", "phoenix-dev-secret"),
 		IMAPAddr:     env("IMAP_ADDR", "localhost:3143"),
 		EntityID:     env("ENTITY_ID", "ENT-1"),
+		IMAPUser:     env("IMAP_USER", "ap"),
+		IMAPPassword: env("IMAP_PASSWORD", "ap-dev"),
 	}
 }
 
@@ -85,10 +89,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer pub.client.Close()
-
+	g := &gateway{store: store, publisher: pub, entityID: cfg.EntityID}
 	srv := &http.Server{
 		Addr:              cfg.HTTPAddr,
-		Handler:           newMux(&gateway{store: store, publisher: pub, entityID: cfg.EntityID}),
+		Handler:           newMux(g),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
@@ -96,6 +100,7 @@ func main() {
 	defer stop()
 
 	// W1-08: start the IMAP poller here, sharing ctx so it stops on shutdown.
+	go g.pollInbox(ctx, cfg)
 
 	go func() {
 		log.Info("ingestion-gateway listening", "addr", cfg.HTTPAddr, "kafka", cfg.KafkaBrokers, "bucket", cfg.S3Bucket)
