@@ -36,3 +36,11 @@ func newRawStore(cfg config) (*rawStore, error) {
 	}
 	return &rawStore{client: client, bucket: cfg.S3Bucket}, nil
 }
+
+func (s *rawStore) savePDF(ctx context.Context, hash string, raw []byte) (string, error) {
+	key := "emails/" + hash + ".pdf"
+	_, err := s.client.PutObject(ctx, s.bucket, key,
+		bytes.NewReader(raw), int64(len(raw)),
+		minio.PutObjectOptions{ContentType: "application/pdf"})
+	return key, err
+}
