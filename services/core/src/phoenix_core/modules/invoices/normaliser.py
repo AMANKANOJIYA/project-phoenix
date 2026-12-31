@@ -1,4 +1,5 @@
 import re
+from datetime import date
 
 
 def hard_key(raw: str) -> str:
@@ -19,3 +20,10 @@ def hard_key(raw: str) -> str:
 
 def fuzzy_key(raw: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", hard_key(raw))
+
+
+def fiscal_year(invoice_date: date) -> str:
+    year = invoice_date.year
+    if invoice_date.month >= 4:
+        year = year + 1
+    return f"{year - 1}-{year % 100:02d}"

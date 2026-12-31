@@ -1,5 +1,7 @@
+from datetime import date
+
 import pytest
-from phoenix_core.modules.invoices.normaliser import fuzzy_key, hard_key
+from phoenix_core.modules.invoices.normaliser import fiscal_year, fuzzy_key, hard_key
 
 
 @pytest.mark.parametrize(
@@ -50,3 +52,17 @@ def test_fuzzy_collision():
 def test_blank_number():
     with pytest.raises(ValueError):
         hard_key("   ")
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        (date(2026, 3, 31), "2025-26"),
+        (date(2026, 4, 1), "2026-27"),
+        (date(2026, 1, 15), "2025-26"),
+        (date(2009, 1, 1), "2008-09"),
+        (date(2099, 4, 1), "2099-00"),
+    ],
+)
+def test_fiscal_year(raw, expected):
+    assert fiscal_year(raw) == expected
