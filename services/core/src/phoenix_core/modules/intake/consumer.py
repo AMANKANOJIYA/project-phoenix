@@ -5,6 +5,8 @@ import time
 from uuid import UUID
 
 from confluent_kafka import Consumer, Message, Producer
+from opentelemetry import propagate, trace
+from opentelemetry.context import Context
 from sqlalchemy import Engine
 
 from phoenix_core.modules.intake.einvoice import parse_einvoice
@@ -18,6 +20,7 @@ MAX_ATTEMPTS = 3
 TOPIC = "submission.received"
 
 log = logging.getLogger("phoenix.core.intake")
+tracer = trace.get_tracer("phoenix.core.intake")
 
 
 def handle_submission(engine: Engine, store: RawStore, message: bytes) -> None:
@@ -71,6 +74,11 @@ def send_to_dlq(producer: Producer, message: Message) -> None:
         raise RuntimeError(f"could not move message to the dlq: {results}")
 
 
+def trace_context(message: Message) -> Context:
+    headers = {key: value.decode() for key, value in message.headers() or [] if value}
+    return propagate.extract(headers)
+
+
 def run_consumer(
     engine: Engine, store: RawStore, consumer: Consumer, producer: Producer, stop: threading.Event
 ) -> None:
@@ -83,8 +91,9 @@ def run_consumer(
             if message.error():
                 log.error("kafka error: %s", message.error())
                 continue
-            if not handle_with_retry(engine, store, message.value()):
-                send_to_dlq(producer, message)
+            with tracer.start_as_current_span("process submission", context=trace_context(message)):
+                if not handle_with_retry(engine, store, message.value()):
+                    send_to_dlq(producer, message)
             consumer.commit(message, asynchronous=False)
     finally:
         consumer.close()

@@ -57,6 +57,8 @@ func parseEmail(raw []byte) (email, error) {
 	}
 }
 func (g *gateway) processEmail(ctx context.Context, raw []byte) error {
+	ctx, span := tracer.Start(ctx, "receive email")
+	defer span.End()
 	msg, err := parseEmail(raw)
 	if err != nil {
 		return err
