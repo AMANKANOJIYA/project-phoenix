@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/twmb/franz-go/pkg/kgo"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
 )
 
 type publisher struct {
@@ -33,6 +35,11 @@ func (n *publisher) publish(ctx context.Context, event submissionReceived) error
 		Topic: "submission.received",
 		Key:   []byte(event.SubmissionID),
 		Value: value,
+	}
+	carrier := propagation.MapCarrier{}
+	otel.GetTextMapPropagator().Inject(ctx, carrier)
+	for key, value := range carrier {
+		record.Headers = append(record.Headers, kgo.RecordHeader{Key: key, Value: []byte(value)})
 	}
 	return n.client.ProduceSync(ctx, record).FirstErr()
 }

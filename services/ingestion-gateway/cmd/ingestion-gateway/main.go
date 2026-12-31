@@ -78,6 +78,11 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	cfg := loadConfig()
+	tracing, err := setupTracing(context.Background())
+	if err != nil {
+		log.Error("tracing setup failed", "err", err)
+		os.Exit(1)
+	}
 	store, err := newRawStore(cfg)
 	if err != nil {
 		log.Error("object storage setup failed", "err", err)
@@ -115,6 +120,9 @@ func main() {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		log.Error("shutdown", "err", err)
+	}
+	if err := tracing.Shutdown(shutdownCtx); err != nil {
+		log.Error("tracing shutdown", "err", err)
 	}
 	log.Info("ingestion-gateway stopped")
 }
