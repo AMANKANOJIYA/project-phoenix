@@ -1,7 +1,7 @@
 # ADR-0005: Kafka as the message broker
 
 - Status: Accepted (agreed 25 Dec; was the 24 Dec default)
-- Date: 2026-12-24, amended 2026-12-25 (dead-letter handling, partition keys, volume)
+- Date: 2026-12-24, amended 2026-12-25 (dead-letter handling, partition keys, volume), 2026-12-31 (N = 3)
 - Register: D-013
 
 ## Context
@@ -24,7 +24,7 @@ Kafka 4.x in KRaft mode, one broker locally with a small heap. One topic per eve
 **Dead letters:** Kafka has no built-in dead-letter queue; it is a consumer-side pattern. After N failed attempts, the consumer publishes the message to `<topic>.dlq` and only then commits the offset, so one bad message cannot block its partition and none is lost.
 
 ## Consequences
-Every consumer needs the retry count, the publish to `<topic>.dlq` and an alert on DLQ depth; the value of N is set when the first consumer is built. Replaying from a DLQ can deliver a message late and out of order. Idempotent consumers keyed on `event_id`; consumer lag and oldest-message-age metrics; the Postgres queue remains the documented fallback if RAM becomes the blocker.
+Every consumer needs the retry count, the publish to `<topic>.dlq` and an alert on DLQ depth; N = 3, with waits of 1 s and 2 s in between, set by the first consumer (W1-09). An outage longer than a few seconds therefore also moves good messages to the DLQ, and they must be replayed. Replaying from a DLQ can deliver a message late and out of order. Idempotent consumers keyed on `event_id`; consumer lag and oldest-message-age metrics; the Postgres queue remains the documented fallback if RAM becomes the blocker.
 
 ## How to explain it in an interview
 I chose Kafka for replay, fan-out and per-key ordering, and because I wanted to learn it properly; about 1,000 invoices a month doesn't need it, and a Postgres queue would carry that volume. Kafka has no dead-letter queue of its own, so my consumers publish to a `.dlq` topic after N failed attempts.
