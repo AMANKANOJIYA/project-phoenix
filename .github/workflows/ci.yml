@@ -37,6 +37,7 @@ jobs:
               - '.github/workflows/**'
             python:
               - 'services/**/*.py'
+              - 'tools/**/*.py'
               - '**/pyproject.toml'
               - 'uv.lock'
             compose:
