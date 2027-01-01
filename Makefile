@@ -46,7 +46,7 @@ migrate: ## Apply core database migrations
 	cd services/core && uv run alembic upgrade head
 
 seed: ## Generate labelled demo data (W1-11)
-	@echo "Generator lands in W1-11; see tools/generator/README.md"
+	uv run python tools/generator/generate.py
 
 run-core: ## Run core-api locally with reload
 	cd services/core && uv run uvicorn phoenix_core.api:app --reload --port 8000

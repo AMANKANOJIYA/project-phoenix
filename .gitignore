@@ -17,6 +17,8 @@ coverage/
 *.log
 # data you download (DocILE, FATURA, BPI 2019): check licences before committing anything
 data/raw/
+# written by `make seed`, the same on every run
+data/generated/
 # terraform
 .terraform/
 *.tfstate
